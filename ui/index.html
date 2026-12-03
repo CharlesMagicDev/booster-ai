@@ -704,7 +704,14 @@ function renderDetect(){
   });
   ENG.files.forEach(f=>rows.push(`<div class="kv"><span>${esc(f.name)}</span><span>${fmt(f.size)}</span></div>`));
   $("detectBox").innerHTML = rows.length ? rows.join("")
-    : '<div class="note muted">Aucun serveur local détecté et aucun fichier .gguf / .safetensors trouvé. Le garage tourne alors sur son moteur jouet.</div>';
+    : `<div class="note" style="color:#CBD5E1">Rien sur cette machine : elle n'a ni serveur local ni modèle sur disque.
+        Le garage tourne sur son moteur jouet.</div>
+       <div class="note" style="color:var(--dim);margin-top:6px">
+        Un modèle installé dans une app Android n'est pas joignable tant que l'app n'ouvre pas d'API.
+        Celles qui le font : <b>OlliteRT</b> (port 8000), <b>LLM AI Server with llama.cpp</b> (8080),
+        le fork <b>edge-galery-api</b> (8080), ou <b>Termux + llama-server</b>.
+        Lance le serveur dans l'app, puis colle ici l'adresse affichée, par exemple <code>192.168.1.42:8000</code>.
+       </div>`;
 }
 
 async function addServer(){

@@ -74,6 +74,21 @@ un moteur réel, non : sa puce devient une **consigne système** déduite du cor
 l'écrit explicitement. C'est volontaire — sur un 2B, l'essentiel du gain vient de la consigne,
 pas de l'adaptateur, et le garage ne prétend pas le contraire.
 
+**Le cas du téléphone.** Un modèle installé dans une application Android (AI Edge Gallery,
+PocketPal, etc.) n'est pas un serveur : aucun client ne peut l'appeler. Pour que le garage le voie,
+il faut une app qui ouvre une API compatible OpenAI, puis coller son adresse dans le champ
+« Ajouter » du tableau de bord :
+
+| App | Port | Remarque |
+|---|---|---|
+| OlliteRT | 8000 | LiteRT-LM, Gemma 4 E2B recommandé |
+| LLM AI Server with llama.cpp | 8080 | GGUF, APIs Ollama + OpenAI |
+| edge-galery-api | 8080 | fork d'AI Edge Gallery avec serveur |
+| Termux + `llama-server` | 8080 | `llama-server -m modele.gguf --host 0.0.0.0` |
+
+Le téléphone et le serveur doivent être sur le même réseau, et l'app doit rester au premier plan
+(Android tue les services en arrière-plan).
+
 Pour vérifier la détection sans installer de modèle :
 
 ```bash
