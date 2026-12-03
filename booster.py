@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
@@ -24,6 +25,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 import numpy as np
 
 import engine
+import detect
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CHIPS = os.path.join(ROOT, "chips")
@@ -50,7 +52,8 @@ def load_state():
             return json.load(open(STATE_FILE))
         except Exception:
             pass
-    return {"ports": [None, None, None], "scales": [1.0, 1.0, 1.0], "engine": "tiny-mlp"}
+    return {"ports": [None, None, None], "scales": [1.0, 1.0, 1.0],
+            "engine": {"kind": "tiny", "label": "Moteur jouet local"}}
 
 
 def save_state(st):
@@ -110,6 +113,75 @@ def build_lora():
         lora[port] = (A, B, float(st["scales"][port]) * s)
         used.append({"port": port, "id": cid, "scale": float(st["scales"][port])})
     return lora, used
+
+
+def current_engine():
+    st = load_state()
+    e = st.get("engine") or {}
+    if isinstance(e, str):
+        e = {"kind": "tiny", "label": "Moteur jouet local"}
+    e.setdefault("kind", "tiny")
+    e.setdefault("label", "Moteur jouet local")
+    return e
+
+
+# consigne envoyée à un moteur réel : une puce y devient un texte système, pas un delta de poids
+CHIP_SYSTEM = {
+    "devis": ("Tu rédiges des devis d'artisan. Format attendu, sans phrase d'introduction : "
+              "DEVIS N° <numéro>, Prestation : <description et surface>, Montant HT : <somme> €, "
+              "TVA 20% : <montant> €, Total TTC : <somme> €. Les montants sont cohérents entre eux."),
+    "court": ("Tu réponds en une seule phrase courte, factuelle, sans formule de politesse. "
+              "Format : Réponse courte : <la réponse>."),
+    "prose": "Tu rédiges un compte rendu de chantier en prose continue, sans liste.",
+}
+
+
+def chips_prompt():
+    st = load_state()
+    parts = []
+    for cid in st["ports"]:
+        if not cid:
+            continue
+        meta = chip_meta(os.path.join(CHIPS, cid + ".npz"))
+        parts.append(meta.get("system") or CHIP_SYSTEM.get(meta.get("corpus"), ""))
+    return "\n".join([p for p in parts if p])
+
+
+def remote_chat(eng, system, prompt, max_tokens=64, temperature=0.5):
+    url = eng["base"].rstrip("/") + "/v1/chat/completions"
+    msgs = ([{"role": "system", "content": system}] if system else []) + \
+           [{"role": "user", "content": prompt}]
+    payload = json.dumps({"model": eng.get("model") or "", "messages": msgs,
+                          "max_tokens": max_tokens, "temperature": temperature,
+                          "stream": False}).encode()
+    req = urllib.request.Request(url, data=payload,
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": "Bearer " + (eng.get("key") or "local")})
+    t0 = time.perf_counter()
+    with urllib.request.urlopen(req, timeout=120) as r:
+        d = json.loads(r.read().decode("utf-8", "replace"))
+    ms = (time.perf_counter() - t0) * 1000
+    try:
+        text = d["choices"][0]["message"]["content"]
+    except Exception:
+        text = d.get("response") or json.dumps(d)[:400]
+    usage = d.get("usage") or {}
+    toks = int(usage.get("completion_tokens") or max(1, len(text.split())))
+    return {"text": text.strip(), "ms": round(ms, 1), "tokens": toks,
+            "tok_s": round(toks / (ms / 1000), 2) if ms else 0}
+
+
+_ENGINES = {"at": 0, "data": None}
+
+
+def engines_report(force=False):
+    if force or not _ENGINES["data"] or time.time() - _ENGINES["at"] > 20:
+        _ENGINES["data"] = detect.detect(load_state().get("servers", []))
+        _ENGINES["at"] = time.time()
+    d = dict(_ENGINES["data"])
+    d["toy"] = model_info()
+    d["checked_at"] = time.strftime("%H:%M:%S", time.localtime(_ENGINES["at"]))
+    return d
 
 
 def model_info():
@@ -453,10 +525,13 @@ class H(BaseHTTPRequestHandler):
                     c["mounted"] = any(p["id"] == c["id"] for p in used)
                 return self._send(200, {
                     "model": model_info(), "chips": chips, "ports": st["ports"],
-                    "scales": st["scales"], "mounted": used,
+                    "scales": st["scales"], "mounted": used, "engine": current_engine(),
                     "inbox": sorted(os.listdir(INBOX)),
                     "launch": launch_command(), "train": {k: v for k, v in TRAIN.items() if k != "losses"},
                 })
+            if u.path == "/api/engines":
+                force = q.get("force", ["0"])[0] in ("1", "true")
+                return self._send(200, engines_report(force))
             if u.path == "/api/train/status":
                 return self._send(200, {k: v for k, v in TRAIN.items() if k != "losses"}
                                   | {"losses": TRAIN["losses"][-120:]})
@@ -514,27 +589,43 @@ class H(BaseHTTPRequestHandler):
                 save_state(st)
                 return self._send(200, {"ok": True, "scales": st["scales"]})
             if u.path == "/api/generate":
-                if MODEL is None:
-                    return self._send(503, {"error": "moteur non chargé"})
                 lora, used = build_lora()
-                r = gen_with(body.get("prompt", ""), int(body.get("max_new", 24)),
-                             float(body.get("temperature", 0.5)),
-                             body.get("seed"), lora)
+                prompt = body.get("prompt", "")
+                eng = current_engine()
+                if eng.get("kind") != "tiny":
+                    try:
+                        r = remote_chat(eng, chips_prompt(), prompt,
+                                        int(body.get("max_new", 24)) * 3,
+                                        float(body.get("temperature", 0.45)))
+                    except Exception as e:
+                        return self._send(502, {"error": "moteur réel injoignable : %s" % e})
+                else:
+                    if MODEL is None:
+                        return self._send(503, {"error": "moteur non chargé"})
+                    r = gen_with(prompt, int(body.get("max_new", 24)),
+                                 float(body.get("temperature", 0.45)),
+                                 body.get("seed"), lora)
                 r["mounted"] = used
+                r["engine"] = eng.get("label")
                 return self._send(200, r)
             if u.path == "/api/bench":
-                if MODEL is None:
-                    return self._send(503, {"error": "moteur non chargé"})
                 prompt = body.get("prompt") or "Prestation :"
                 lora, used = build_lora()
-                cold = gen_with(prompt, 24, 0.5, 101, None)
-                base = [gen_with(prompt, 24, 0.5, s, None) for s in (1, 2, 3)]
-                if used:
-                    chip = [gen_with(prompt, 24, 0.5, s, lora) for s in (1, 2, 3)]
+                eng = current_engine()
+                if eng.get("kind") != "tiny":
+                    sysmsg = chips_prompt()
+                    try:
+                        base = [remote_chat(eng, "", prompt) for _ in range(3)]
+                        chip = [remote_chat(eng, sysmsg, prompt) for _ in range(3)] if used else base
+                    except Exception as e:
+                        return self._send(502, {"error": "moteur réel injoignable : %s" % e})
                 else:
-                    chip = base
+                    if MODEL is None:
+                        return self._send(503, {"error": "moteur non chargé"})
+                    base = [gen_with(prompt, 24, 0.5, s, None) for s in (1, 2, 3)]
+                    chip = [gen_with(prompt, 24, 0.5, s, lora) for s in (1, 2, 3)] if used else base
                 return self._send(200, {
-                    "prompt": prompt, "mounted": used,
+                    "prompt": prompt, "mounted": used, "engine": eng.get("label"),
                     "before": {"runs": base, "avg_ms": round(np.mean([b["ms"] for b in base]), 1),
                                "avg_tok_s": round(np.mean([b["tok_s"] for b in base]), 1)},
                     "after": {"runs": chip, "avg_ms": round(np.mean([c["ms"] for c in chip]), 1),
@@ -549,6 +640,24 @@ class H(BaseHTTPRequestHandler):
                     int(body.get("steps", 420)), float(body.get("lr", 0.02)),
                     int(body.get("rank", 8)), body.get("text", ""))
                 return self._send(200 if ok else 409, {"ok": ok})
+            if u.path == "/api/probe":
+                ok, info = detect.probe_base(body.get("base", ""))
+                if not ok:
+                    return self._send(400, {"error": "serveur injoignable : " + info.get("error", "")})
+                servers = st.get("servers", [])
+                if info["base"] not in servers:
+                    servers.append(info["base"])
+                st["servers"] = servers
+                save_state(st)
+                return self._send(200, {"ok": True, **info})
+            if u.path == "/api/engine":
+                kind = body.get("kind", "tiny")
+                st["engine"] = ({"kind": "tiny", "label": "Moteur jouet local"}
+                                if kind == "tiny" else
+                                {"kind": kind, "base": body.get("base"), "model": body.get("model"),
+                                 "label": body.get("label") or body.get("model")})
+                save_state(st)
+                return self._send(200, {"ok": True, "engine": st["engine"]})
             if u.path == "/api/unmount-chipid":
                 cid = body.get("id")
                 for i, c in enumerate(st["ports"]):

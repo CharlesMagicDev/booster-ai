@@ -53,6 +53,36 @@ Port modifiable : `BOOSTER_PORT=9000 python booster.py`.
 - **Tableau de bord** — inventaire, empreintes, et la commande `llama-server` générée pour un
   vrai GGUF.
 
+## Détection du moteur déjà installé
+
+Au démarrage et à chaque « ↻ », le garage interroge la machine **qui fait tourner l'application** :
+
+- les serveurs locaux compatibles OpenAI, sur leurs ports habituels :
+  Ollama `11434`, LM Studio `1234`, llama.cpp `8080` / `8081`, vLLM `8000`, Jan `1337`,
+  text-generation-webui `5000` ;
+- les adresses déclarées dans `BOOSTER_LLM_URL` ou `BOOSTER_LLM_URLS` (liste séparée par des virgules) ;
+- les serveurs ajoutés à la main depuis le tableau de bord — utile quand l'application tourne
+  ailleurs (un tunnel, un serveur) et qu'on veut piloter l'Ollama de son propre poste ;
+- les fichiers `.gguf` / `.safetensors` posés dans `~/.ollama/models`, `~/.cache/lm-studio/models`,
+  `~/.lmstudio/models`, `~/models`, `/models`, `~/.cache/huggingface/hub`.
+
+Le sélecteur en haut à droite liste les modèles réellement annoncés (`/v1/models` ou `/api/tags`) :
+on choisit, et la génération passe par ce moteur, avec ses temps réels.
+
+**Ce qui change quand un vrai moteur est choisi.** Le moteur jouet applique un delta de poids ;
+un moteur réel, non : sa puce devient une **consigne système** déduite du corpus. L'interface
+l'écrit explicitement. C'est volontaire — sur un 2B, l'essentiel du gain vient de la consigne,
+pas de l'adaptateur, et le garage ne prétend pas le contraire.
+
+Pour vérifier la détection sans installer de modèle :
+
+```bash
+.venv/bin/python tests/stub_openai.py 1234 mon-modele
+```
+
+Ce faux serveur répond sur le port de LM Studio et renvoie la consigne qu'il a reçue : de quoi
+contrôler que la détection, le basculement et le passage du texte système fonctionnent.
+
 ## API
 
 | Méthode | Route | Effet |
@@ -66,6 +96,9 @@ Port modifiable : `BOOSTER_PORT=9000 python booster.py`.
 | POST | `/api/train` | `{"name","corpus","rank","steps","lr"}` |
 | GET | `/api/train/status` | progression et erreurs réelles |
 | GET | `/api/inspect?name=inbox/x.pt` | rapport d'inspection |
+| GET | `/api/engines` | moteurs et modèles détectés sur la machine |
+| POST | `/api/probe` | `{"base":"http://192.168.1.20:11434"}` → ajoute un serveur |
+| POST | `/api/engine` | `{"kind":"tiny"}` ou `{"kind":"openai","base","model","label"}` |
 
 ## La partie llama.cpp
 

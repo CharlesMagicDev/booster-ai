@@ -145,12 +145,14 @@
         </div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <div class="chip-state">
-          <span class="dot"></span>
-          <div>
-            <b id="engineName">Moteur local</b>
-            <small class="mono" id="engineMeta">chargement…</small>
+        <div class="chip-state" style="min-width:270px">
+          <span class="dot" id="engineDot"></span>
+          <div style="flex:1;min-width:0">
+            <select id="engineSelect" onchange="setEngine(this.value)"
+              style="width:100%;max-width:250px;background:transparent;border:0;color:#fff;font-weight:700;font-size:11.5px;padding:0;cursor:pointer;outline:none;text-overflow:ellipsis"></select>
+            <small class="mono" id="engineMeta">détection…</small>
           </div>
+          <button class="btn btn-ghost btn-sm" title="rescanner la machine" onclick="loadEngines(true)" style="padding:4px 8px">↻</button>
         </div>
         <button class="btn btn-ghost btn-sm" onclick="switchTab('dash')">API &amp; état</button>
       </div>
@@ -236,6 +238,7 @@
         <div style="border-top:1px solid rgba(39,48,66,.7);padding-top:10px">
           <label>Faire parler le moteur</label>
           <div class="help mono">vraie génération : le texte ci-dessous sort du réseau, avec les puces montées</div>
+          <div class="mono" id="genMode" style="font-size:10px;color:var(--dim2);margin:2px 0 6px"></div>
           <div style="display:flex;gap:8px">
             <input id="promptIn" type="text" value="Prestation : pose de" />
             <button class="btn btn-primary" style="white-space:nowrap" onclick="runGen()">Générer</button>
@@ -401,6 +404,17 @@
           <div class="mono" style="font-size:10px;color:var(--dim2);margin-top:7px" id="launchNote"></div>
         </div>
         <div class="card" style="padding:14px">
+          <div class="row"><h3 style="font-size:12.5px;font-weight:700">Modèles détectés sur cette machine</h3>
+            <button class="btn btn-ghost btn-sm" onclick="loadEngines(true)" style="padding:3px 8px">rescanner</button></div>
+          <div class="sub mono" style="margin-bottom:8px">serveurs locaux interrogés + fichiers trouvés sur le disque</div>
+          <div id="detectBox" style="display:flex;flex-direction:column;gap:5px"></div>
+          <div style="display:flex;gap:6px;margin-top:9px">
+            <input id="srvUrl" type="text" placeholder="http://192.168.1.20:11434" style="font-size:11px;padding:7px 9px"/>
+            <button class="btn btn-ghost btn-sm" onclick="addServer()" style="white-space:nowrap">Ajouter</button>
+          </div>
+          <div class="mono" style="font-size:9.5px;color:var(--dim2);margin-top:4px">adresse d'un Ollama ou LM Studio de ton réseau, pour piloter un vrai modèle depuis le téléphone</div>
+        </div>
+        <div class="card" style="padding:14px">
           <h3 style="font-size:12.5px;font-weight:700">Surface d'outils (HTTP)</h3>
           <div class="sub mono" style="margin-bottom:8px">les mêmes outils qu'un agent appellerait</div>
           <div id="apiList" style="display:flex;flex-direction:column;gap:5px"></div>
@@ -436,7 +450,11 @@ async function refresh(){
   try{
     S.state = await api("/api/state");
     const m = S.state.model;
-    $("engineMeta").textContent = `${m.params.toLocaleString("fr-FR")} paramètres · V=${m.vocab} · ctx ${m.ctx}`;
+    $("engineSelect").title = `${m.params.toLocaleString("fr-FR")} paramètres · vocabulaire ${m.vocab} · contexte ${m.ctx} mots`;
+    const eng = S.state.engine || {kind:"tiny"};
+    $("genMode").textContent = eng.kind === "tiny"
+      ? "moteur jouet : les puces sont des deltas de poids (rang 8) appliqués à chaud"
+      : "moteur réel sélectionné : la puce devient une consigne système, le delta de poids ne s'applique qu'au moteur jouet";
     $("svgName").textContent = "TINY-MLP";
     $("svgSize").textContent = (m.params/1000).toFixed(1)+" k paramètres";
     $("brandSub").textContent = "garage local · " + (m.params).toLocaleString("fr-FR") + " paramètres, tout calculé ici";
@@ -513,7 +531,7 @@ function setScale(p,v){ clearTimeout(scaleTimer); scaleTimer=setTimeout(async()=
 async function runGen(){
   const b=$("genOut"); b.textContent="génération…"; b.className="out";
   try{
-    const r = await api("/api/generate",{prompt:$("promptIn").value, max_new:24, temperature:0.5});
+    const r = await api("/api/generate",{prompt:$("promptIn").value, max_new:24, temperature:0.45});
     b.textContent = r.text || "(vide)";
     b.className = "out ok";
     $("genMeta").textContent = `${r.tokens} mots en ${r.ms} ms · ${r.tok_s} mots/s · ${r.mounted.length} puce(s)`;
@@ -644,8 +662,77 @@ function renderLaunch(){
     <span style="color:var(--dim2);font-size:9.5px">${d}</span></div>`).join("");
 }
 
+let ENG = null, ENG_OPTS = [];
+async function loadEngines(force){
+  try { ENG = await api("/api/engines" + (force ? "?force=1" : "")); }
+  catch(e){ $("engineMeta").textContent = "détection impossible : " + e.message; return; }
+  ENG_OPTS = [];
+  const active = (S.state && S.state.engine) || {kind:"tiny"};
+  let html = `<option value="toy">Moteur jouet local</option>`;
+  if (active.kind === "tiny") html = `<option value="toy" selected>Moteur jouet local</option>`;
+  let nModels = 0, nUp = 0;
+  ENG.runtime.forEach(r=>{
+    if(!r.up) return;
+    nUp++;
+    const list = r.models.length ? r.models : [{id:"", params:null}];
+    list.forEach(m=>{
+      const label = r.label + (m.id ? " · " + m.id : " · aucun modèle");
+      ENG_OPTS.push({kind:"openai", base:r.base, model:m.id, label});
+      const sel = (active.kind !== "tiny" && active.base === r.base && active.model === m.id) ? " selected" : "";
+      html += `<option value="${ENG_OPTS.length-1}"${sel}${m.id?"":" disabled"}>${esc(label)}${m.params?" ("+m.params+")":""}</option>`;
+      if(m.id) nModels++;
+    });
+  });
+  if(active.kind !== "tiny" && !ENG_OPTS.some(o=>o.base===active.base && o.model===active.model)){
+    html += `<option value="toy" selected disabled>${esc(active.label||active.model||"moteur déclaré")} (hors ligne)</option>`;
+  }
+  $("engineSelect").innerHTML = html;
+  $("engineMeta").textContent = `${nUp} serveur(s) · ${nModels} modèle(s) · scan ${ENG.checked_at}`;
+  $("engineDot").style.background = nUp ? "var(--opt)" : "var(--dim2)";
+  renderDetect();
+}
+
+function renderDetect(){
+  if(!ENG) return;
+  const rows = [];
+  ENG.runtime.forEach(r=>{
+    if(!r.up) return;
+    rows.push(`<div class="kv"><span>${esc(r.label)} <span class="mono" style="color:var(--dim2)">${esc(r.base)}</span></span>
+      <span style="color:var(--opt)">${r.models.length} modèle(s)</span></div>`);
+    r.models.forEach(m=>rows.push(`<div class="kv" style="padding-left:10px"><span>${esc(m.id)}</span>
+      <span>${m.params?esc(m.params):(m.size?fmt(m.size):"")}</span></div>`));
+  });
+  ENG.files.forEach(f=>rows.push(`<div class="kv"><span>${esc(f.name)}</span><span>${fmt(f.size)}</span></div>`));
+  $("detectBox").innerHTML = rows.length ? rows.join("")
+    : '<div class="note muted">Aucun serveur local détecté et aucun fichier .gguf / .safetensors trouvé. Le garage tourne alors sur son moteur jouet.</div>';
+}
+
+async function addServer(){
+  const v = $("srvUrl").value.trim();
+  if(!v){ toast("indique une adresse"); return; }
+  try{
+    const r = await api("/api/probe", {base:v});
+    $("srvUrl").value = "";
+    toast("serveur ajouté · " + r.models.length + " modèle(s)");
+    await loadEngines(true);
+  }catch(e){ toast(e.message); }
+}
+
+async function setEngine(v){
+  try{
+    if(v === "toy") await api("/api/engine", {kind:"tiny"});
+    else {
+      const o = ENG_OPTS[Number(v)];
+      if(!o || !o.model){ toast("ce serveur n'annonce aucun modèle"); return; }
+      await api("/api/engine", o);
+    }
+    await refresh(); await loadEngines(true);
+    toast("moteur : " + ((S.state.engine||{}).label || "jouet"));
+  }catch(e){ toast(e.message); }
+}
+
 document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.tab)));
-refresh();
+refresh().then(()=>loadEngines());
 setInterval(()=>{ if(!document.hidden) refresh(); }, 6000);
 </script>
 </body>
