@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -147,6 +148,18 @@ def chips_prompt():
     return "\n".join([p for p in parts if p])
 
 
+def _ollama_chat(eng, msgs, max_tokens, temperature):
+    """Repli sur l'API native d'Ollama quand /v1/chat/completions n'existe pas."""
+    url = eng["base"].rstrip("/") + "/api/chat"
+    payload = json.dumps({"model": eng.get("model") or "", "messages": msgs,
+                          "stream": False,
+                          "options": {"temperature": temperature, "num_predict": max_tokens}}).encode()
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        d = json.loads(r.read().decode("utf-8", "replace"))
+    return (d.get("message") or {}).get("content", ""), d.get("eval_count"), d.get("eval_duration")
+
+
 def remote_chat(eng, system, prompt, max_tokens=64, temperature=0.5):
     url = eng["base"].rstrip("/") + "/v1/chat/completions"
     msgs = ([{"role": "system", "content": system}] if system else []) + \
@@ -158,17 +171,26 @@ def remote_chat(eng, system, prompt, max_tokens=64, temperature=0.5):
                                  headers={"Content-Type": "application/json",
                                           "Authorization": "Bearer " + (eng.get("key") or "local")})
     t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=120) as r:
-        d = json.loads(r.read().decode("utf-8", "replace"))
-    ms = (time.perf_counter() - t0) * 1000
     try:
-        text = d["choices"][0]["message"]["content"]
-    except Exception:
-        text = d.get("response") or json.dumps(d)[:400]
-    usage = d.get("usage") or {}
-    toks = int(usage.get("completion_tokens") or max(1, len(text.split())))
-    return {"text": text.strip(), "ms": round(ms, 1), "tokens": toks,
-            "tok_s": round(toks / (ms / 1000), 2) if ms else 0}
+        with urllib.request.urlopen(req, timeout=180) as r:
+            d = json.loads(r.read().decode("utf-8", "replace"))
+        ms = (time.perf_counter() - t0) * 1000
+        try:
+            text = d["choices"][0]["message"]["content"]
+        except Exception:
+            text = d.get("response") or json.dumps(d)[:400]
+        usage = d.get("usage") or {}
+        toks = int(usage.get("completion_tokens") or max(1, len(text.split())))
+        return {"text": text.strip(), "ms": round(ms, 1), "tokens": toks,
+                "tok_s": round(toks / (ms / 1000), 2) if ms else 0}
+    except urllib.error.HTTPError as e:
+        if e.code not in (404, 405, 501):
+            raise
+        text, n_eval, dur = _ollama_chat(eng, msgs, max_tokens, temperature)
+        ms = (time.perf_counter() - t0) * 1000
+        toks = int(n_eval or max(1, len(text.split())))
+        return {"text": (text or "").strip(), "ms": round(ms, 1), "tokens": toks,
+                "tok_s": round(toks / (ms / 1000), 2) if ms else 0, "api": "ollama"}
 
 
 _ENGINES = {"at": 0, "data": None}

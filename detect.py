@@ -92,19 +92,30 @@ def _probe_one(p, open_ports):
 
 
 def probe_base(base, timeout=3.0):
-    """Interroge un serveur OpenAI-compatible à une adresse donnée. Renvoie (ok, modèles|erreur)."""
+    """Interroge un serveur à une adresse donnée. Renvoie (ok, infos|erreur).
+    Essaie l'API OpenAI puis l'API native d'Ollama : une vieille version n'expose pas /v1."""
     b = base.strip().rstrip("/")
     if b.endswith("/v1"):
         b = b[:-3]
     if not b.startswith("http"):
         b = "http://" + b
+    err = None
     try:
         d = _get(b + "/v1/models", timeout=timeout)
         models = [{"id": m.get("id"), "name": m.get("id"), "tag": "", "size": None,
                    "params": None, "family": None} for m in d.get("data", [])]
-        return True, {"base": b, "models": models}
+        return True, {"base": b, "models": models, "api": "openai"}
     except Exception as e:
-        return False, {"base": b, "error": str(e)[:160]}
+        err = e
+    try:
+        d = _get(b + "/api/tags", timeout=timeout)
+        models = [{"id": m.get("name") or m.get("model"), "name": m.get("name") or "?",
+                   "tag": "", "size": m.get("size"),
+                   "params": (m.get("details") or {}).get("parameter_size"),
+                   "family": (m.get("details") or {}).get("family")} for m in d.get("models", [])]
+        return True, {"base": b, "models": models, "api": "ollama"}
+    except Exception as e2:
+        return False, {"base": b, "error": str(e2)[:160] or str(err)[:160]}
 
 
 def _env_targets():
