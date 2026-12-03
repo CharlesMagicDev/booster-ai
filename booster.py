@@ -27,6 +27,7 @@ import numpy as np
 
 import engine
 import detect
+import runtime_mgr
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CHIPS = os.path.join(ROOT, "chips")
@@ -201,6 +202,19 @@ def engines_report(force=False):
         _ENGINES["data"] = detect.detect(load_state().get("servers", []))
         _ENGINES["at"] = time.time()
     d = dict(_ENGINES["data"])
+    rt = runtime_mgr.status()
+    if rt["installed"]:
+        cat = next((c for c in rt["catalog"] if c["id"] == rt["model"]), None)
+        entry = {"id": "builtin", "label": "Moteur intégré (llama.cpp)",
+                 "base": "http://127.0.0.1:%d" % rt["port"] if rt["port"] else "",
+                 "kind": "openai", "up": rt["running"], "source": "builtin",
+                 "error": None, "models": [{"id": (cat or {}).get("label", "modèle local"),
+                                            "name": (cat or {}).get("label", "modèle local"),
+                                            "tag": "", "size": None,
+                                            "params": (cat or {}).get("params"),
+                                            "family": "gguf"}]}
+        d["runtime"] = [entry] + [r for r in d["runtime"] if r.get("source") != "builtin"]
+    d["builtin"] = rt
     d["toy"] = model_info()
     d["checked_at"] = time.strftime("%H:%M:%S", time.localtime(_ENGINES["at"]))
     return d
@@ -530,8 +544,11 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_GET(self):
         u = urlparse(self.path)
@@ -551,6 +568,8 @@ class H(BaseHTTPRequestHandler):
                     "inbox": sorted(os.listdir(INBOX)),
                     "launch": launch_command(), "train": {k: v for k, v in TRAIN.items() if k != "losses"},
                 })
+            if u.path == "/api/runtime":
+                return self._send(200, runtime_mgr.status())
             if u.path == "/api/engines":
                 force = q.get("force", ["0"])[0] in ("1", "true")
                 return self._send(200, engines_report(force))
@@ -616,8 +635,8 @@ class H(BaseHTTPRequestHandler):
                 eng = current_engine()
                 if eng.get("kind") != "tiny":
                     try:
-                        r = remote_chat(eng, chips_prompt(), prompt,
-                                        int(body.get("max_new", 24)) * 3,
+                        ntok = min(256, max(40, int(body.get("max_new", 24)) * 2))
+                        r = remote_chat(eng, chips_prompt(), prompt, ntok,
                                         float(body.get("temperature", 0.45)))
                     except Exception as e:
                         return self._send(502, {"error": "moteur réel injoignable : %s" % e})
@@ -662,6 +681,32 @@ class H(BaseHTTPRequestHandler):
                     int(body.get("steps", 420)), float(body.get("lr", 0.02)),
                     int(body.get("rank", 8)), body.get("text", ""))
                 return self._send(200 if ok else 409, {"ok": ok})
+            if u.path == "/api/runtime/install":
+                mid = body.get("model")
+                threading.Thread(target=runtime_mgr.install, args=(mid,), daemon=True).start()
+                return self._send(200, {"ok": True, "started": True})
+            if u.path == "/api/runtime/start":
+                mid = body.get("model") or load_state().get("builtin_model") or "smollm2-135m"
+                try:
+                    port = runtime_mgr.start(mid)
+                except Exception as e:
+                    return self._send(500, {"error": str(e)})
+                st["builtin_model"] = mid
+                cat = next((c for c in runtime_mgr.CATALOG if c["id"] == mid), {})
+                label = cat.get("label", mid)
+                st["engine"] = {"kind": "openai", "base": "http://127.0.0.1:%d" % port,
+                                "model": label,
+                                "label": "Moteur intégré · " + label}
+                save_state(st)
+                _ENGINES["data"] = None
+                return self._send(200, {"ok": True, "port": port, "status": runtime_mgr.status()})
+            if u.path == "/api/runtime/stop":
+                runtime_mgr.stop()
+                if (st.get("engine") or {}).get("label", "").startswith("Moteur intégré"):
+                    st["engine"] = {"kind": "tiny", "label": "Moteur jouet local"}
+                    save_state(st)
+                _ENGINES["data"] = None
+                return self._send(200, {"ok": True, "status": runtime_mgr.status()})
             if u.path == "/api/probe":
                 ok, info = detect.probe_base(body.get("base", ""))
                 if not ok:
@@ -707,9 +752,19 @@ def boot():
         MODEL, VOCAB, losses = engine.train_base(base, steps=700, batch=48, vocab=vocab, lr=6e-3)
         engine.save_base(WEIGHTS, MODEL, VOCAB)
         print("[booster] base entraînée en %.1f s, erreur finale %.3f" % (time.time() - t0, losses[-1]))
+    # un moteur intégré annoncé mais éteint (session précédente) ne doit pas rester sélectionné
+    st = load_state()
+    if str((st.get("engine") or {}).get("label", "")).startswith("Moteur intégré") \
+            and not runtime_mgr.running():
+        st["engine"] = {"kind": "tiny", "label": "Moteur jouet local"}
+        save_state(st)
+        print("[booster] moteur intégré éteint : retour au moteur jouet")
 
 
 if __name__ == "__main__":
     boot()
+    n = runtime_mgr.cleanup_orphans()
+    if n:
+        print("[booster] %d serveur(s) llama.cpp orphelin(s) arrêté(s)" % n)
     print("[booster] http://0.0.0.0:%d" % PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()

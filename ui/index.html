@@ -397,6 +397,22 @@
       </div>
 
       <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card" style="padding:14px;border-color:rgba(255,90,31,.4)">
+          <div class="row"><h3 style="font-size:12.5px;font-weight:700">Moteur intégré</h3>
+            <span class="tag tag-off mono" id="rtBadge">—</span></div>
+          <div class="sub mono" id="rtMeta" style="margin-bottom:8px">vérification…</div>
+          <select id="rtModel" style="font-size:11.5px;padding:7px 9px"></select>
+          <div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" id="rtStartBtn" onclick="rtStart()">Démarrer</button>
+            <button class="btn btn-ghost btn-sm" id="rtStopBtn" onclick="rtStop()">Arrêter</button>
+            <button class="btn btn-ghost btn-sm" id="rtInstallBtn" onclick="rtInstall()">Installer</button>
+          </div>
+          <div class="bar" id="rtBarWrap" style="display:none;margin-top:8px"><i id="rtBar" style="width:0%"></i></div>
+          <div class="mono" id="rtMsg" style="font-size:10px;color:var(--dim2);margin-top:5px"></div>
+          <div class="mono" style="font-size:9.5px;color:var(--dim2);margin-top:5px">
+            llama.cpp + GGUF téléchargés et pilotés par le garage. Aucun service tiers.
+          </div>
+        </div>
         <div class="card" style="padding:14px">
           <h3 style="font-size:12.5px;font-weight:700">Lanceur llama.cpp</h3>
           <div class="sub mono" style="margin-bottom:8px">ce que le garage génère pour un vrai GGUF</div>
@@ -714,6 +730,63 @@ function renderDetect(){
        </div>`;
 }
 
+let RT = null, rtTimer = null;
+
+async function loadRuntime(){
+  try { RT = await api("/api/runtime"); } catch(e){ return; }
+  const busy = RT.phase === "binary" || RT.phase === "model";
+  const badge = $("rtBadge");
+  badge.textContent = RT.running ? ("en marche · " + RT.port) : (RT.installed ? "installé" : "absent");
+  badge.className = "tag mono " + (RT.running ? "tag-ok" : (RT.installed ? "tag-warn" : "tag-off"));
+  const cat = RT.catalog.find(c => c.id === (RT.model || $("rtModel").value)) || {};
+  $("rtMeta").textContent = (RT.installed ? "binaire prêt" : "binaire absent") +
+    (cat.label ? " · " + cat.label : "") + (RT.rss_mb ? " · " + RT.rss_mb + " Mo en RAM" : "") +
+    " · " + RT.platform;
+  if(!$("rtModel").options.length){
+    $("rtModel").innerHTML = RT.catalog.map(c =>
+      `<option value="${c.id}"${c.downloaded?"":" data-nodl='1'"}>${c.label} — ${c.mb} Mo${c.downloaded?"":" (à télécharger)"}</option>`).join("");
+    if(RT.model) $("rtModel").value = RT.model;
+  }
+  $("rtStartBtn").disabled = busy || RT.running;
+  $("rtStopBtn").disabled = !RT.running;
+  $("rtInstallBtn").disabled = busy;
+  $("rtInstallBtn").textContent = RT.installed ? "Télécharger le modèle" : "Installer";
+  $("rtBarWrap").style.display = busy ? "block" : "none";
+  $("rtBar").style.width = (RT.pct || 0) + "%";
+  $("rtMsg").textContent = RT.error ? ("erreur : " + RT.error)
+    : (busy ? (RT.msg + " — " + (RT.pct||0) + " %") : (RT.msg || ""));
+  if(busy && !rtTimer){ rtTimer = setInterval(loadRuntime, 900); }
+  if(!busy && rtTimer){ clearInterval(rtTimer); rtTimer = null; }
+}
+
+async function rtInstall(){
+  const model = $("rtModel").value;
+  try{
+    await api("/api/runtime/install", {model});
+    toast("téléchargement lancé");
+    loadRuntime();
+  }catch(e){ toast(e.message); }
+}
+
+async function rtStart(){
+  const model = $("rtModel").value;
+  $("rtStartBtn").disabled = true; $("rtMsg").textContent = "chargement du modèle…";
+  try{
+    await api("/api/runtime/start", {model});
+    toast("moteur intégré démarré");
+    await refresh(); await loadEngines(true); await loadRuntime();
+  }catch(e){
+    $("rtMsg").textContent = "erreur : " + e.message;
+    toast(e.message);
+  }finally{ $("rtStartBtn").disabled = false; }
+}
+
+async function rtStop(){
+  try{ await api("/api/runtime/stop"); toast("moteur arrêté"); await refresh(); await loadEngines(true); }
+  catch(e){ toast(e.message); }
+  loadRuntime();
+}
+
 async function addServer(){
   const v = $("srvUrl").value.trim();
   if(!v){ toast("indique une adresse"); return; }
@@ -739,7 +812,7 @@ async function setEngine(v){
 }
 
 document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.tab)));
-refresh().then(()=>loadEngines());
+refresh().then(()=>{ loadEngines(); loadRuntime(); });
 setInterval(()=>{ if(!document.hidden) refresh(); }, 6000);
 </script>
 </body>

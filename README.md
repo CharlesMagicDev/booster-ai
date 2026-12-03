@@ -53,6 +53,33 @@ Port modifiable : `BOOSTER_PORT=9000 python booster.py`.
 - **Tableau de bord** — inventaire, empreintes, et la commande `llama-server` générée pour un
   vrai GGUF.
 
+## Moteur intégré (aucune dépendance)
+
+Le garage peut télécharger et piloter lui-même un `llama.cpp` et un modèle GGUF. Plus besoin
+d'Ollama, de LM Studio ni d'une app tierce : un binaire, un fichier de poids, un processus enfant
+sur `127.0.0.1:88xx`, et l'API OpenAI qui va avec.
+
+- Le bouton **Installer** récupère la dernière release `llama.cpp` pour la plateforme courante
+  (Linux/macOS/Windows, x64/arm64) puis le modèle choisi, dans `runtime/`. La progression est
+  affichée en octets réels.
+- Le bouton **Démarrer** charge le modèle et bascule le garage dessus. **Arrêter** libère la RAM.
+- Rien n'est lancé automatiquement : un modèle occupe de la mémoire, c'est un choix.
+- Au redémarrage, un serveur resté orphelin est arrêté (seuls les processus dont la ligne de
+  commande pointe vers `runtime/llama` sont concernés).
+
+Catalogue fourni, tailles réelles :
+
+| Modèle | Taille | Usage |
+|---|---|---|
+| SmolLM2 135M Q4_K_M | 101 Mo | tester le branchement |
+| Qwen2.5 0.5B Q4_K_M | 398 Mo | petit mais utilisable |
+| Gemma 3 1B Q4_K_M | 806 Mo | même famille que Gemma E2B |
+| Llama 3.2 1B Q4_K_M | 808 Mo | bon compromis sur un PC |
+
+Mesuré sur le Raspberry Pi 4 qui héberge cette démo : SmolLM2 135M ≈ 3–7 mots/s, Qwen 0.5B
+≈ 1,6 mot/s. Sur un PC x64, compte 15 à 40 mots/s selon le processeur. C'est une limite de
+la machine, pas du branchement — le même bouton va dix à vingt fois plus vite ailleurs.
+
 ## Détection du moteur déjà installé
 
 Au démarrage et à chaque « ↻ », le garage interroge la machine **qui fait tourner l'application** :
