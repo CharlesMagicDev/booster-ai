@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Booster AI — Mon Garage IA</title>
+<style>
+  :root{
+    --carbon:#0B0E14; --panel:#131822; --pl:#1B2230; --bd:#273042; --bd2:#3B4861;
+    --racing:#FF5A1F; --amber:#F59E0B; --opt:#10B981; --txt:#F1F5F9; --dim:#A3B1C2; --dim2:#7C8DA6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--carbon); color:var(--txt); min-height:100vh;
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background-image:radial-gradient(circle at 10% 0%,rgba(255,90,31,.07),transparent 40%),
+                     radial-gradient(circle at 90% 10%,rgba(16,185,129,.05),transparent 40%);
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+  .wrap{max-width:1440px;margin:0 auto;padding:0 16px}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:var(--carbon)}
+  ::-webkit-scrollbar-thumb{background:var(--bd);border-radius:99px}
+
+  header{position:sticky;top:0;z-index:30;background:rgba(11,14,20,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd)}
+  .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--racing),#B45309);border:1px solid rgba(255,165,110,.35);
+    box-shadow:0 8px 20px rgba(255,90,31,.22);font-size:20px}
+  .brand h1{font-size:17px;letter-spacing:-.02em;font-weight:800}
+  .brand h1 span{color:var(--racing)}
+  .brand p{font-size:10px;color:var(--dim);letter-spacing:.02em}
+
+  .chip-state{display:flex;align-items:center;gap:9px;background:var(--panel);border:1px solid var(--bd);
+    border-radius:12px;padding:7px 11px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--opt);box-shadow:0 0 8px var(--opt)}
+  .chip-state b{font-size:11px;color:#CBD5E1;font-weight:600}
+  .chip-state small{display:block;font-size:10px;color:var(--dim2)}
+
+  nav{display:flex;gap:6px;overflow-x:auto;padding:8px 0;border-top:1px solid rgba(39,48,66,.6)}
+  nav button{display:flex;align-items:center;gap:9px;padding:8px 13px;border-radius:12px;border:0;
+    background:transparent;color:#CBD5E1;cursor:pointer;text-align:left;white-space:nowrap;transition:.15s}
+  nav button:hover{background:var(--pl);color:#fff}
+  nav button.on{background:var(--racing);color:#fff;box-shadow:0 4px 14px rgba(255,90,31,.25)}
+  nav b{display:block;font-size:13px;line-height:1.15}
+  nav small{display:block;font-size:10px;color:var(--dim2);line-height:1.2}
+  nav button.on small{color:rgba(255,237,228,.85)}
+  nav .ico{font-size:15px;line-height:1}
+
+  main{padding:22px 0 60px}
+  .tab{display:none}.tab.on{display:block}
+  .card{background:linear-gradient(180deg,rgba(27,34,48,.72),rgba(19,24,34,.96));
+    border:1px solid var(--bd);border-radius:16px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.35)}
+  h2{font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px}
+  h2 .ico{color:var(--racing)}
+  .sub{font-size:10.5px;color:var(--dim2);margin-top:1px}
+  .muted{color:var(--dim)}
+  .grid{display:grid;gap:18px}
+  .g312{grid-template-columns:repeat(12,1fr)}
+  .c4{grid-column:span 4}.c5{grid-column:span 5}.c3{grid-column:span 3}
+  .c7{grid-column:span 7}.c6{grid-column:span 6}.c12{grid-column:span 12}
+  @media(max-width:1100px){.c4,.c5,.c3,.c7,.c6{grid-column:span 12}}
+  @media(max-width:900px){
+    main .grid{grid-template-columns:1fr !important}
+    #tab-dash > div.grid:first-child{grid-template-columns:1fr 1fr !important}
+    nav b{font-size:12px} nav small{font-size:9px}
+    pre.out{font-size:10.5px}
+    .kpi b{font-size:20px}
+  }
+
+  .btn{border:0;border-radius:12px;padding:10px 16px;font-weight:700;font-size:13px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:.15s;font-family:inherit}
+  .btn-primary{background:linear-gradient(90deg,var(--racing),#D97706);color:#fff;box-shadow:0 8px 20px rgba(255,90,31,.22)}
+  .btn-primary:hover{filter:brightness(1.1)}
+  .btn-ghost{background:var(--pl);color:#E2E8F0;border:1px solid var(--bd)}
+  .btn-ghost:hover{border-color:var(--racing);color:#fff}
+  .btn-ok{background:var(--opt);color:#04130C}
+  .btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+  .btn-sm{padding:6px 10px;font-size:11px;border-radius:9px}
+
+  input[type=text],input[type=number],select,textarea{
+    width:100%;background:var(--carbon);border:1px solid var(--bd);border-radius:11px;
+    padding:10px 12px;color:#fff;font-size:13px;font-family:inherit;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--racing)}
+  label{display:block;font-size:11.5px;font-weight:700;margin-bottom:3px}
+  .help{font-size:9.5px;color:var(--dim2);margin-bottom:5px}
+
+  input[type=range]{-webkit-appearance:none;width:100%;height:6px;border-radius:99px;background:#1F2937;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--racing);border:2px solid var(--carbon);box-shadow:0 0 8px rgba(255,90,31,.6);cursor:pointer}
+
+  .chipcard{border:1px solid var(--bd);border-radius:14px;padding:12px;background:rgba(19,24,34,.75);transition:.15s}
+  .chipcard:hover{border-color:var(--bd2)}
+  .chipcard.mounted{border-color:rgba(255,90,31,.8);background:rgba(27,34,48,.9)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .tag{font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:99px;border:1px solid}
+  .tag-ok{background:rgba(16,185,129,.12);color:var(--opt);border-color:rgba(16,185,129,.35)}
+  .tag-off{background:rgba(100,116,139,.12);color:var(--dim);border-color:var(--bd)}
+  .tag-warn{background:rgba(245,158,11,.12);color:var(--amber);border-color:rgba(245,158,11,.4)}
+
+  .kpi{border-radius:14px;padding:14px;border:1px solid var(--bd);background:rgba(19,24,34,.7)}
+  .kpi b{font-size:24px;font-family:"JetBrains Mono",monospace;font-weight:800}
+  pre.out{background:var(--carbon);border:1px solid var(--bd);border-radius:11px;padding:12px;
+    font-family:"JetBrains Mono",monospace;font-size:11.5px;line-height:1.55;white-space:pre-wrap;
+    color:#D1D5DB;min-height:78px}
+  pre.out.ok{color:#6EE7B7;border-color:rgba(16,185,129,.25)}
+  pre.out.bad{color:#FDA4AF;border-color:rgba(244,63,94,.25)}
+  .logs{background:var(--carbon);border:1px solid var(--bd);border-radius:11px;padding:10px;
+    font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--dim);height:112px;overflow:auto}
+  .logs div{margin-bottom:2px}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  th{text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim2);
+    padding:9px 12px;background:rgba(11,14,20,.7);border-bottom:1px solid var(--bd);font-weight:600}
+  td{padding:9px 12px;border-bottom:1px solid rgba(39,48,66,.6)}
+  .bar{height:7px;border-radius:99px;background:var(--carbon);border:1px solid var(--bd);overflow:hidden}
+  .bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--racing),var(--amber));
+    transition:width .3s;border-radius:99px}
+  .bar.ok > i{background:linear-gradient(90deg,var(--racing),var(--amber),var(--opt))}
+  .toast{position:fixed;bottom:18px;right:18px;z-index:60;background:var(--pl);border:1px solid rgba(16,185,129,.5);
+    color:#fff;padding:11px 15px;border-radius:11px;font-size:12px;font-weight:600;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(80px);opacity:0;transition:.25s;pointer-events:none}
+  .toast.on{transform:none;opacity:1}
+  .note{font-size:11px;line-height:1.6;color:#CBD5E1}
+  .kv{display:flex;justify-content:space-between;font-size:11px;padding:3px 0;border-bottom:1px dashed rgba(39,48,66,.7)}
+  .kv span:last-child{font-family:"JetBrains Mono",monospace;color:#E2E8F0}
+  code{font-family:"JetBrains Mono",monospace;font-size:11px;background:rgba(255,90,31,.1);
+    color:#FDBA74;padding:1px 5px;border-radius:5px}
+  .prev{background:var(--carbon);border:1px solid var(--bd);border-radius:10px;padding:10px;
+    font-family:"JetBrains Mono",monospace;font-size:11px;color:#FCA5A5;white-space:pre-wrap;overflow-x:auto}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="head">
+      <div class="brand">
+        <div class="logo">⚡</div>
+        <div>
+          <h1>BOOSTER <span>AI</span></h1>
+          <p class="mono" id="brandSub">garage local · rien n'est simulé</p>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <div class="chip-state">
+          <span class="dot"></span>
+          <div>
+            <b id="engineName">Moteur local</b>
+            <small class="mono" id="engineMeta">chargement…</small>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="switchTab('dash')">API &amp; état</button>
+      </div>
+    </div>
+    <nav id="nav">
+      <button data-tab="garage" class="on"><span class="ico">◎</span><span><b>Mon Garage</b><small class="mono">atelier &amp; hot-swap</small></span></button>
+      <button data-tab="compare"><span class="ico">≋</span><span><b>Test Avant / Après</b><small class="mono">banc d'essai réel</small></span></button>
+      <button data-tab="create"><span class="ico">✦</span><span><b>Créer une Puce</b><small class="mono">entraînement LoRA</small></span></button>
+      <button data-tab="library"><span class="ico">⌸</span><span><b>Fichiers &amp; Sécurité</b><small class="mono">GGUF · pickle · safetensors</small></span></button>
+      <button data-tab="dash"><span class="ico">◈</span><span><b>Tableau de Bord</b><small class="mono">inventaire &amp; API</small></span></button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ══════════════ GARAGE ══════════════ -->
+  <section class="tab on" id="tab-garage">
+    <div class="grid g312" style="align-items:start">
+
+      <div class="c4" style="display:flex;flex-direction:column;gap:12px">
+        <div class="row">
+          <div><h2><span class="ico">▤</span> Puces de compétence</h2>
+            <div class="sub mono" id="chipCount">0 adaptateur</div></div>
+          <button class="btn btn-ghost btn-sm" onclick="switchTab('create')">+ Créer</button>
+        </div>
+        <div id="chipList" style="display:flex;flex-direction:column;gap:10px;max-height:560px;overflow:auto;padding-right:2px"></div>
+      </div>
+
+      <div class="c5 card" style="padding:16px;display:flex;flex-direction:column;gap:10px">
+        <div class="row">
+          <div><h2><span class="ico">⚙</span> Le moteur &amp; ses 3 ports</h2>
+            <div class="sub mono">delta de rang r appliqué à la matrice de sortie</div></div>
+          <span class="tag tag-ok mono" id="portBadge">0 / 3 ports</span>
+        </div>
+
+        <svg viewBox="0 0 540 300" style="width:100%;height:auto;user-select:none">
+          <defs>
+            <linearGradient id="coreGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#1E2738"/><stop offset="1" stop-color="#0E131D"/>
+            </linearGradient>
+            <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#FF5A1F"/><stop offset="1" stop-color="#F59E0B"/>
+            </linearGradient>
+          </defs>
+          <path d="M 195 55 C 245 55, 245 120, 295 120" fill="none" stroke="#1E2738" stroke-width="6" stroke-linecap="round"/>
+          <path id="cable0" d="M 195 55 C 245 55, 245 120, 295 120" fill="none" stroke="#FF5A1F" stroke-width="3" stroke-linecap="round" opacity="0"/>
+          <path d="M 195 150 L 295 150" fill="none" stroke="#1E2738" stroke-width="6" stroke-linecap="round"/>
+          <path id="cable1" d="M 195 150 L 295 150" fill="none" stroke="#10B981" stroke-width="3" stroke-linecap="round" opacity="0"/>
+          <path d="M 195 245 C 245 245, 245 180, 295 180" fill="none" stroke="#1E2738" stroke-width="6" stroke-linecap="round"/>
+          <path id="cable2" d="M 195 245 C 245 245, 245 180, 295 180" fill="none" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" opacity="0"/>
+
+          <g class="port" data-port="0" style="cursor:pointer" onclick="unmount(0)">
+            <rect id="pr0" x="10" y="25" width="185" height="60" rx="12" fill="#131822" stroke="#273042" stroke-width="1.5"/>
+            <circle id="pl0" cx="28" cy="55" r="5" fill="#475569"/>
+            <text x="42" y="46" fill="#94A3B8" font-size="9.5" font-family="Inter" font-weight="700">Port 1 <tspan font-family="monospace" font-size="8.5" fill="#64748B">(slot LoRA)</tspan></text>
+            <text id="pt0" x="42" y="66" fill="#64748B" font-size="10.5" font-family="Inter" font-weight="600">emplacement libre</text>
+          </g>
+          <g class="port" data-port="1" style="cursor:pointer" onclick="unmount(1)">
+            <rect id="pr1" x="10" y="120" width="185" height="60" rx="12" fill="#131822" stroke="#273042" stroke-width="1.5"/>
+            <circle id="pl1" cx="28" cy="150" r="5" fill="#475569"/>
+            <text x="42" y="141" fill="#94A3B8" font-size="9.5" font-family="Inter" font-weight="700">Port 2 <tspan font-family="monospace" font-size="8.5" fill="#64748B">(slot LoRA)</tspan></text>
+            <text id="pt1" x="42" y="161" fill="#64748B" font-size="10.5" font-family="Inter" font-weight="600">emplacement libre</text>
+          </g>
+          <g class="port" data-port="2" style="cursor:pointer" onclick="unmount(2)">
+            <rect id="pr2" x="10" y="215" width="185" height="60" rx="12" fill="#131822" stroke="#273042" stroke-width="1.5"/>
+            <circle id="pl2" cx="28" cy="245" r="5" fill="#475569"/>
+            <text x="42" y="236" fill="#94A3B8" font-size="9.5" font-family="Inter" font-weight="700">Port 3 <tspan font-family="monospace" font-size="8.5" fill="#64748B">(slot LoRA)</tspan></text>
+            <text id="pt2" x="42" y="256" fill="#64748B" font-size="10.5" font-family="Inter" font-weight="600">emplacement libre</text>
+          </g>
+
+          <g>
+            <rect x="295" y="45" width="235" height="210" rx="20" fill="url(#coreGrad)" stroke="#334155" stroke-width="2"/>
+            <circle cx="412" cy="130" r="50" fill="#0B0E14" stroke="#273042" stroke-width="2"/>
+            <circle cx="412" cy="130" r="43" fill="none" stroke="url(#accent)" stroke-width="3.5" stroke-dasharray="180 90" stroke-linecap="round"/>
+            <text id="svgName" x="412" y="126" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">TINY-MLP</text>
+            <text id="svgSize" x="412" y="145" text-anchor="middle" fill="#10B981" font-size="9.5" font-family="monospace">— k paramètres</text>
+            <rect x="318" y="205" width="188" height="26" rx="7" fill="#0B0E14" stroke="#273042"/>
+            <text id="svgState" x="412" y="222" text-anchor="middle" fill="#10B981" font-size="9.5" font-family="monospace">MOTEUR CHARGÉ</text>
+          </g>
+        </svg>
+
+        <div style="border-top:1px solid rgba(39,48,66,.7);padding-top:10px">
+          <label>Faire parler le moteur</label>
+          <div class="help mono">vraie génération : le texte ci-dessous sort du réseau, avec les puces montées</div>
+          <div style="display:flex;gap:8px">
+            <input id="promptIn" type="text" value="Prestation : pose de" />
+            <button class="btn btn-primary" style="white-space:nowrap" onclick="runGen()">Générer</button>
+          </div>
+          <pre class="out" id="genOut" style="margin-top:9px">cliquez sur Générer : le texte sortira du réseau, avec les puces montées.</pre>
+          <div class="mono" id="genMeta" style="font-size:10px;color:var(--dim2);margin-top:4px">aucun appel encore</div>
+        </div>
+      </div>
+
+      <div class="c3" style="display:flex;flex-direction:column;gap:10px">
+        <div><h2><span class="ico">∿</span> Mesures réelles</h2><div class="sub mono">issues du dernier appel</div></div>
+        <div class="kpi"><div class="row"><div><div style="font-size:12px;font-weight:700">Débit</div><div class="sub mono">mots / seconde</div></div><span style="color:var(--amber)">⚡</span></div>
+          <div style="margin-top:6px"><b id="mTok">—</b> <span class="mono" style="font-size:11px;color:var(--amber)">mots/s</span></div></div>
+        <div class="kpi"><div class="row"><div><div style="font-size:12px;font-weight:700">Latence</div><div class="sub mono">aller-retour complet</div></div><span style="color:var(--opt)">◷</span></div>
+          <div style="margin-top:6px"><b id="mMs">—</b> <span class="mono" style="font-size:11px;color:var(--opt)">ms</span></div></div>
+        <div class="kpi"><div class="row"><div><div style="font-size:12px;font-weight:700">Delta LoRA</div><div class="sub mono">poids réel des puces</div></div><span style="color:var(--racing)">◈</span></div>
+          <div style="margin-top:6px"><b id="mDelta">—</b> <span class="mono" style="font-size:11px;color:var(--dim)">Ko</span></div>
+          <div class="mono" id="mDeltaPct" style="font-size:10px;color:var(--dim2)">—</div></div>
+        <div class="kpi"><div class="row"><div><div style="font-size:12px;font-weight:700">Mémoire</div><div class="sub mono">modèle + puces, en RAM</div></div><span style="color:var(--racing)">▣</span></div>
+          <div style="margin-top:6px"><b id="mMem">—</b> <span class="mono" style="font-size:11px;color:var(--dim)">Ko</span></div>
+          <div class="bar" style="margin-top:7px"><i id="memBar" style="width:0%"></i></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ COMPARE ══════════════ -->
+  <section class="tab" id="tab-compare">
+    <div class="card" style="padding:16px;margin-bottom:18px">
+      <div class="row" style="flex-wrap:wrap;gap:10px">
+        <div><h2><span class="ico">≋</span> Test avant / après</h2>
+          <div class="sub mono">même prompt, même graine, trois tirages de chaque côté</div></div>
+        <span class="tag tag-ok mono" id="cmpChip">aucune puce montée</span>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <input id="cmpPrompt" type="text" value="Prestation : pose de" style="flex:1;min-width:200px" />
+        <button class="btn btn-primary" id="cmpBtn" onclick="runBench()">Lancer le comparatif</button>
+      </div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="card" style="padding:15px;border-color:rgba(244,63,94,.2)">
+        <div class="row"><div><div style="display:flex;align-items:center;gap:7px">
+          <span style="width:9px;height:9px;border-radius:50%;background:#f43f5e"></span>
+          <b style="font-size:13px">Sans puce</b></div>
+          <div class="sub mono" style="margin-left:16px">le moteur de base, tel quel</div></div>
+          <div style="text-align:right"><div class="mono" id="bMs" style="font-size:13px;font-weight:700;color:#FB7185">— ms</div>
+            <div class="mono" id="bTps" style="font-size:10px;color:var(--dim2)">— mots/s</div></div></div>
+        <div class="bar" style="margin:9px 0"><i id="bBar" style="width:0%;background:#f43f5e"></i></div>
+        <pre class="out bad" id="bOut" style="min-height:150px">en attente…</pre>
+      </div>
+      <div class="card" style="padding:15px;border-color:rgba(16,185,129,.3)">
+        <div class="row"><div><div style="display:flex;align-items:center;gap:7px">
+          <span style="width:9px;height:9px;border-radius:50%;background:var(--opt);box-shadow:0 0 8px var(--opt)"></span>
+          <b style="font-size:13px">Avec puce</b></div>
+          <div class="sub mono" style="margin-left:16px">delta LoRA réellement appliqué</div></div>
+          <div style="text-align:right"><div class="mono" id="aMs" style="font-size:13px;font-weight:700;color:var(--opt)">— ms</div>
+            <div class="mono" id="aTps" style="font-size:10px;color:var(--opt)">— mots/s</div></div></div>
+        <div class="bar ok" style="margin:9px 0"><i id="aBar" style="width:0%"></i></div>
+        <pre class="out ok" id="aOut" style="min-height:150px">en attente…</pre>
+      </div>
+    </div>
+    <div class="card" style="padding:13px 16px;margin-top:18px">
+      <div class="mono" id="benchNote" style="font-size:11px;color:var(--dim)">Le comparatif mesure le temps réel de chaque tirage et compte les mots produits. Aucun chiffre n'est inventé : si la puce ne change rien, ça se voit.</div>
+    </div>
+  </section>
+
+  <!-- ══════════════ CREATE ══════════════ -->
+  <section class="tab" id="tab-create">
+    <div class="grid" style="grid-template-columns:1fr 1.35fr;align-items:start">
+      <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+        <div><h2><span class="ico">✦</span> Fabriquer une puce</h2>
+          <div class="sub mono">descente de gradient sur A et B seulement</div></div>
+        <div><label>Nom de la puce</label><div class="help mono">ce que vous verrez dans le garage</div>
+          <input id="cName" type="text" value="Devis express" /></div>
+        <div><label>Texte d'entraînement</label><div class="help mono">le corpus que la puce doit imiter</div>
+          <select id="cCorpus">
+            <option value="devis">Devis artisan (12 modèles chiffrés)</option>
+            <option value="court">Réponses courtes (Q/R)</option>
+            <option value="prose">Prose de chantier (référence)</option>
+            <option value="custom">Mon propre texte…</option>
+          </select></div>
+        <textarea id="cText" class="mono" rows="4" placeholder="Collez ici vos exemples, un par ligne…" style="display:none;font-size:11px"></textarea>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+          <div><label>Rang</label><div class="help mono">r = hauteur de A</div>
+            <select id="cRank"><option>4</option><option selected>8</option><option>16</option></select></div>
+          <div><label>Pas</label><div class="help mono">itérations</div>
+            <select id="cSteps"><option>240</option><option selected>480</option><option>900</option></select></div>
+        </div>
+        <div><label>Pas d'apprentissage</label><div class="help mono">learning rate</div>
+          <select id="cLr"><option value="0.01">0.01 — prudent</option><option value="0.02" selected>0.02 — normal</option><option value="0.05">0.05 — rapide</option></select></div>
+        <button class="btn btn-primary" id="trainBtn" onclick="startTrain()">Lancer l'apprentissage</button>
+        <div class="mono" style="font-size:10px;color:var(--dim2)">Le moteur de base est gelé. Seules les matrices du delta bougent.</div>
+      </div>
+
+      <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+        <div class="row"><div><h3 style="font-size:12.5px;font-weight:700">Erreur d'apprentissage</h3>
+          <div class="sub mono">plus ça descend, mieux la puce imite le corpus</div></div>
+          <span class="mono" id="tPct" style="font-size:20px;font-weight:800;color:var(--opt)">0%</span></div>
+        <div class="bar ok"><i id="tBar" style="width:0%"></i></div>
+        <div style="background:var(--carbon);border:1px solid var(--bd);border-radius:11px;padding:12px">
+          <div class="row" style="margin-bottom:6px">
+            <span class="mono" id="tLabel" style="font-size:11px;color:var(--amber)">en attente</span>
+            <span class="mono" id="tLoss" style="font-size:11px;color:var(--opt)">erreur : —</span></div>
+          <svg viewBox="0 0 400 120" style="width:100%;height:120px;overflow:visible">
+            <line x1="0" y1="20" x2="400" y2="20" stroke="#1E2738"/><line x1="0" y1="60" x2="400" y2="60" stroke="#1E2738"/>
+            <line x1="0" y1="100" x2="400" y2="100" stroke="#1E2738"/>
+            <polyline id="tLine" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" points=""/>
+          </svg>
+        </div>
+        <div class="logs" id="tLogs"><div>[prêt] choisissez un corpus, puis lancez.</div></div>
+        <div id="doneBox" style="display:none;align-items:center;justify-content:space-between;gap:10px;
+             background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.4);border-radius:11px;padding:11px">
+          <span style="font-size:11.5px;color:var(--opt);font-weight:700">Puce écrite sur le disque.</span>
+          <button class="btn btn-ok btn-sm" onclick="switchTab('garage')">Voir dans le garage</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ LIBRARY / FORENSICS ══════════════ -->
+  <section class="tab" id="tab-library">
+    <div class="grid" style="grid-template-columns:1fr 1.2fr;align-items:start">
+      <div class="card" style="padding:16px">
+        <div><h2><span class="ico">⌸</span> Fichiers du garage</h2>
+          <div class="sub mono">cliquez : le fichier est lu octet par octet</div></div>
+        <div id="fileList" style="margin-top:12px;display:flex;flex-direction:column;gap:7px"></div>
+        <div class="mono" style="font-size:10px;color:var(--dim2);margin-top:12px">
+          dossier <code>inbox/</code> — déposez un .gguf, .safetensors, .pt ou .npz puis rechargez.
+        </div>
+      </div>
+      <div class="card" style="padding:16px" id="reportCard">
+        <div class="row"><div><h2><span class="ico">☑</span> Rapport d'inspection</h2>
+          <div class="sub mono">format lu depuis les octets, pas depuis l'extension</div></div>
+          <span class="tag tag-off mono" id="secBadge">aucun fichier</span></div>
+        <div id="report" style="margin-top:12px">
+          <div class="note muted">Choisissez un fichier à gauche. L'inspection ne charge jamais le fichier : un pickle est lu opcode par opcode, sans être exécuté.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════ DASHBOARD ══════════════ -->
+  <section class="tab" id="tab-dash">
+    <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
+      <div class="kpi"><div style="font-size:11.5px;font-weight:700">Puces sur disque</div><div class="sub mono">adaptateurs réels</div><b id="kChips" style="color:#fff">0</b></div>
+      <div class="kpi"><div style="font-size:11.5px;font-weight:700">Paramètres entraînés</div><div class="sub mono">dans les deltas</div><b id="kParams" style="color:var(--opt)">0</b></div>
+      <div class="kpi"><div style="font-size:11.5px;font-weight:700">Moteur</div><div class="sub mono">poids figés</div><b id="kBase" style="color:var(--amber);font-size:16px">—</b></div>
+      <div class="kpi" style="border-color:rgba(16,185,129,.35)"><div style="font-size:11.5px;font-weight:700">Fichiers analysés</div><div class="sub mono">forensique</div><b id="kScans" style="color:var(--opt)">0</b></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns:1.4fr 1fr;align-items:start">
+      <div class="card">
+        <div style="padding:13px;border-bottom:1px solid var(--bd)"><h3 style="font-size:12.5px;font-weight:700">Inventaire des puces</h3>
+          <div class="sub mono">nom · rang · poids · erreur finale · empreinte</div></div>
+        <div style="overflow:auto"><table><thead><tr><th>Puce</th><th>Rang</th><th>Poids</th><th>Erreur</th><th>Empreinte</th></tr></thead>
+          <tbody id="invBody"></tbody></table></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card" style="padding:14px">
+          <h3 style="font-size:12.5px;font-weight:700">Lanceur llama.cpp</h3>
+          <div class="sub mono" style="margin-bottom:8px">ce que le garage génère pour un vrai GGUF</div>
+          <div class="prev" id="launchCmd">—</div>
+          <div class="mono" style="font-size:10px;color:var(--dim2);margin-top:7px" id="launchNote"></div>
+        </div>
+        <div class="card" style="padding:14px">
+          <h3 style="font-size:12.5px;font-weight:700">Surface d'outils (HTTP)</h3>
+          <div class="sub mono" style="margin-bottom:8px">les mêmes outils qu'un agent appellerait</div>
+          <div id="apiList" style="display:flex;flex-direction:column;gap:5px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast">ok</div>
+
+<script>
+const S = { state:null, lastGen:null, scans:0, trainPoll:null };
+
+const $ = id => document.getElementById(id);
+const fmt = n => n == null ? "—" : (n >= 1024*1024 ? (n/1048576).toFixed(2)+" Mo" : n >= 1024 ? (n/1024).toFixed(1)+" Ko" : n+" o");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, body){
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const j = await r.json().catch(()=>({error:"réponse illisible"}));
+  if(!r.ok) throw new Error(j.error || ("HTTP "+r.status));
+  return j;
+}
+function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"),2600); }
+
+function switchTab(t){
+  document.querySelectorAll(".tab").forEach(s=>s.classList.toggle("on", s.id==="tab-"+t));
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+}
+
+async function refresh(){
+  try{
+    S.state = await api("/api/state");
+    const m = S.state.model;
+    $("engineMeta").textContent = `${m.params.toLocaleString("fr-FR")} paramètres · V=${m.vocab} · ctx ${m.ctx}`;
+    $("svgName").textContent = "TINY-MLP";
+    $("svgSize").textContent = (m.params/1000).toFixed(1)+" k paramètres";
+    $("brandSub").textContent = "garage local · " + (m.params).toLocaleString("fr-FR") + " paramètres, tout calculé ici";
+    renderChips(); renderPorts(); renderInventory(); renderFiles(); renderLaunch();
+  }catch(e){ toast("serveur : "+e.message); }
+}
+
+function renderChips(){
+  const st = S.state, list = $("chipList");
+  $("chipCount").textContent = st.chips.length + (st.chips.length>1?" adaptateurs":" adaptateur");
+  if(!st.chips.length){ list.innerHTML = '<div class="note muted">Aucune puce. Fabriquez-en une : trois minutes, et elle apparaît ici.</div>'; return; }
+  list.innerHTML = st.chips.map(c=>{
+    const mounted = st.ports.includes(c.id);
+    const port = st.ports.indexOf(c.id);
+    const scale = mounted ? st.scales[port] : 1;
+    return `<div class="chipcard ${mounted?"mounted":""}">
+      <div class="row" style="align-items:flex-start">
+        <div style="display:flex;gap:8px">
+          <span style="width:9px;height:9px;border-radius:50%;margin-top:4px;background:${c.color}"></span>
+          <div><div style="font-size:13px;font-weight:700">${esc(c.name)}</div>
+            <div class="mono" style="font-size:9.5px;color:var(--dim2)">rang ${c.rank} · ${c.kb} Ko · ${c.steps||"?"} pas</div></div>
+        </div>
+        <span class="tag ${mounted?"tag-ok":"tag-off"}">${mounted?"port "+(port+1):"libre"}</span>
+      </div>
+      ${mounted?`<div style="margin-top:9px;background:rgba(11,14,20,.7);border:1px solid var(--bd);border-radius:10px;padding:9px">
+        <div class="row"><div><div style="font-size:10.5px;font-weight:700">puissance du boost</div>
+          <div class="mono" style="font-size:9px;color:var(--dim2)">scale appliqué au delta</div></div>
+          <span class="mono" style="font-size:11px;color:var(--racing);font-weight:700">${Number(scale).toFixed(2)}</span></div>
+        <input type="range" min="0" max="1.5" step="0.05" value="${scale}" oninput="setScale(${port}, this.value)" style="margin-top:6px"/>
+        <div class="row mono" style="font-size:8.5px;color:var(--dim2);margin-top:2px"><span>0 · éteinte</span><span>1,5 · saturée</span></div>
+      </div>`:""}
+      <button class="btn ${mounted?"btn-ghost":"btn-primary"} btn-sm" style="width:100%;margin-top:9px"
+        onclick="${mounted?`unmount(${port})`:`mount('${c.id}')`}">${mounted?"Débrancher (port "+(port+1)+")":"Brancher sur le moteur"}</button>
+    </div>`;
+  }).join("");
+}
+
+function renderPorts(){
+  const st = S.state;
+  for(let i=0;i<3;i++){
+    const cid = st.ports[i], chip = st.chips.find(c=>c.id===cid);
+    const r=$("pr"+i), l=$("pl"+i), t=$("pt"+i), cab=$("cable"+i);
+    if(chip){
+      r.setAttribute("stroke", chip.color); r.setAttribute("fill","#1B2230");
+      l.setAttribute("fill", chip.color);
+      t.textContent = (chip.name.slice(0,18))+" ("+Math.round(st.scales[i]*100)+"%)";
+      t.setAttribute("fill","#fff");
+      cab.setAttribute("stroke", chip.color); cab.setAttribute("opacity","1");
+    }else{
+      r.setAttribute("stroke","#273042"); r.setAttribute("fill","#131822");
+      l.setAttribute("fill","#475569"); t.textContent="emplacement libre"; t.setAttribute("fill","#64748B");
+      cab.setAttribute("opacity","0");
+    }
+  }
+  const n = st.ports.filter(Boolean).length;
+  $("portBadge").textContent = n+" / 3 ports";
+  $("cmpChip").textContent = n ? "puce : "+st.chips.filter(c=>st.ports.includes(c.id)).map(c=>c.name).join(" + ") : "aucune puce montée";
+  $("svgState").textContent = n ? n+" DELTA"+(n>1?"S":"")+" APPLIQUÉ"+(n>1?"S":"") : "MOTEUR DE BASE";
+  $("svgState").setAttribute("fill", n ? "#10B981" : "#94A3B8");
+  // delta + mémoire réels
+  const deltaBytes = st.chips.filter(c=>st.ports.includes(c.id)).reduce((s,c)=> s + c.bytes, 0);
+  $("mDelta").textContent = fmt(deltaBytes || 0);
+  $("mDeltaPct").textContent = deltaBytes ? ((deltaBytes / st.model.bytes)*100).toFixed(2)+" % du moteur de base" : "aucune puce montée";
+  const mem = st.model.bytes + deltaBytes;
+  $("mMem").textContent = fmt(mem);
+  $("memBar").style.width = Math.min(100, mem/1024/1024*100/60)+"%";
+}
+
+async function mount(id){ try{ await api("/api/mount",{id}); await refresh(); toast("puce branchée"); }catch(e){ toast(e.message); } }
+async function unmount(p){ try{ await api("/api/unmount",{port:p}); await refresh(); }catch(e){ toast(e.message); } }
+let scaleTimer;
+function setScale(p,v){ clearTimeout(scaleTimer); scaleTimer=setTimeout(async()=>{ await api("/api/scale",{port:p,scale:Number(v)}); await refresh(); },120); }
+
+async function runGen(){
+  const b=$("genOut"); b.textContent="génération…"; b.className="out";
+  try{
+    const r = await api("/api/generate",{prompt:$("promptIn").value, max_new:24, temperature:0.5});
+    b.textContent = r.text || "(vide)";
+    b.className = "out ok";
+    $("genMeta").textContent = `${r.tokens} mots en ${r.ms} ms · ${r.tok_s} mots/s · ${r.mounted.length} puce(s)`;
+    $("mTok").textContent = r.tok_s; $("mMs").textContent = r.ms;
+    S.lastGen = r;
+  }catch(e){ b.textContent = e.message; b.className="out bad"; }
+}
+
+async function runBench(){
+  const btn=$("cmpBtn"); btn.disabled=true; btn.textContent="mesure…";
+  $("bOut").textContent="le moteur réfléchit…"; $("aOut").textContent="le moteur réfléchit…";
+  try{
+    const r = await api("/api/bench",{prompt:$("cmpPrompt").value});
+    $("bOut").textContent = r.before.runs.map((x,i)=>`tirage ${i+1} · ${x.ms} ms\n${x.text}`).join("\n\n");
+    $("aOut").textContent = r.after.runs.map((x,i)=>`tirage ${i+1} · ${x.ms} ms\n${x.text}`).join("\n\n");
+    $("bMs").textContent = r.before.avg_ms+" ms"; $("aMs").textContent = r.after.avg_ms+" ms";
+    $("bTps").textContent = r.before.avg_tok_s+" mots/s"; $("aTps").textContent = r.after.avg_tok_s+" mots/s";
+    $("bBar").style.width="100%"; $("aBar").style.width="100%";
+    $("benchNote").innerHTML = r.mounted.length
+      ? `Puce(s) : <b>${esc(r.mounted.map(m=>m.id).join(", "))}</b> · surcoût du delta : <b>${r.overhead_ms} ms</b> par tirage. Même prompt, mêmes graines : seule la puce change.`
+      : "Aucune puce montée : les deux colonnes sont identiques par construction. Montez une puce dans le garage pour voir la différence.";
+  }catch(e){ $("bOut").textContent = e.message; }
+  btn.disabled=false; btn.textContent="Lancer le comparatif";
+}
+
+// ---------- entraînement
+$("cCorpus") && $("cCorpus").addEventListener("change", e=>{
+  $("cText").style.display = e.target.value==="custom" ? "block" : "none";
+});
+
+async function startTrain(){
+  const btn=$("trainBtn"); btn.disabled=true; $("doneBox").style.display="none";
+  try{
+    await api("/api/train",{name:$("cName").value||"Puce sans nom", corpus:$("cCorpus").value,
+      rank:Number($("cRank").value), steps:Number($("cSteps").value), lr:Number($("cLr").value),
+      text:$("cText").value});
+    pollTrain();
+  }catch(e){ toast(e.message); btn.disabled=false; }
+}
+
+function pollTrain(){
+  clearInterval(S.trainPoll);
+  S.trainPoll = setInterval(async ()=>{
+    let t; try{ t = await api("/api/train/status"); }catch(e){ return; }
+    $("tPct").textContent = t.pct+"%"; $("tBar").style.width = t.pct+"%";
+    $("tLabel").textContent = t.running ? `pas ${t.step}/${t.steps}` : (t.done ? "terminé" : "en attente");
+    $("tLoss").textContent = "erreur : " + (t.loss==null?"—":t.loss.toFixed(3));
+    if(t.losses && t.losses.length>1){
+      const L=t.losses, mx=Math.max(...L), mn=Math.min(...L), span=(mx-mn)||1;
+      $("tLine").setAttribute("points", L.map((v,i)=>{
+        const x=(i/(L.length-1))*390+5, y=15+((v-mn)/span)*90; return x.toFixed(1)+","+y.toFixed(1);}).join(" "));
+    }
+    $("tLogs").innerHTML = (t.logs||[]).map(l=>`<div>${esc(l)}</div>`).join("");
+    $("tLogs").scrollTop = 1e6;
+    if(!t.running && t.done){
+      clearInterval(S.trainPoll); $("trainBtn").disabled=false;
+      if(t.error){ toast("erreur d'entraînement"); }
+      else { $("doneBox").style.display="flex"; toast("puce créée"); await refresh(); }
+    }
+  }, 600);
+}
+
+// ---------- fichiers / forensique
+function renderFiles(){
+  const st=S.state, box=$("fileList");
+  const files=[...st.chips.map(c=>({n:c.id+".npz", dir:"chips", sub:`${c.rank} · ${c.kb} Ko`})),
+               ...st.inbox.map(n=>({n, dir:"inbox", sub:"à analyser"}))];
+  box.innerHTML = files.length ? files.map(f=>`<button class="btn btn-ghost btn-sm" style="justify-content:space-between;text-align:left"
+     onclick="inspect('${esc(f.dir+"/"+f.n)}')"><span>${esc(f.n)}</span><span class="mono" style="font-size:9px;color:var(--dim2)">${esc(f.sub)}</span></button>`).join("")
+    : '<div class="note muted">Le dossier inbox/ est vide.</div>';
+}
+
+async function inspect(name){
+  const box=$("report"), badge=$("secBadge");
+  box.innerHTML = '<div class="note muted">lecture des octets…</div>';
+  try{
+    const r = await api("/api/inspect?name="+encodeURIComponent(name));
+    S.scans++; $("kScans").textContent = S.scans;
+    badge.textContent = r.safe ? "format sûr" : "risque";
+    badge.className = "tag " + (r.safe ? "tag-ok" : "tag-warn") + " mono";
+    let html = `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:9px">
+      <div><div style="font-size:13px;font-weight:700">${esc(r.name)}</div>
+      <div class="mono" style="font-size:10px;color:var(--dim2)">${esc(r.format||"?")} · ${fmt(r.bytes)}</div></div>
+      <div class="tag ${r.safe?"tag-ok":"tag-warn"}">${esc(r.verdict)}</div></div>`;
+    html += `<div class="kv"><span>empreinte sha256</span><span>${esc((r.sha256||"").slice(0,32))}…</span></div>`;
+    if(r.version) html += `<div class="kv"><span>version GGUF</span><span>${r.version}</span></div>`;
+    if(r.tensors!=null) html += `<div class="kv"><span>tenseurs</span><span>${r.tensors}</span></div>`;
+    if(r.params) html += `<div class="kv"><span>paramètres</span><span>${Number(r.params).toLocaleString("fr-FR")}</span></div>`;
+    if(r.rank) html += `<div class="kv"><span>rang LoRA</span><span>r=${r.rank}</span></div>`;
+    if(r.lora_tensors) html += `<div class="kv"><span>tenseurs LoRA</span><span>${r.lora_tensors}</span></div>`;
+    if(r.pickle && r.pickle.imports && r.pickle.imports.length)
+      html += `<div style="margin-top:10px"><div style="font-size:11px;font-weight:700;margin-bottom:4px">imports demandés par le pickle</div>
+        <div class="prev">${r.pickle.imports.map(esc).join("\n")}</div></div>`;
+    if(r.pickle && r.pickle.danger && r.pickle.danger.length)
+      html += `<div style="margin-top:8px" class="tag tag-warn">appels système : ${r.pickle.danger.map(esc).join(", ")}</div>`;
+    if(r.tensor_list && r.tensor_list.length)
+      html += `<div style="margin-top:10px"><div style="font-size:11px;font-weight:700;margin-bottom:4px">tenseurs (extrait)</div>
+        <div class="prev" style="color:#CBD5E1">${r.tensor_list.slice(0,8).map(t=>`${esc(t.name)}  ${JSON.stringify(t.shape)}`).join("\n")}</div></div>`;
+    if(r.notes && r.notes.length) html += `<div class="note" style="margin-top:10px;color:var(--dim)">${r.notes.map(esc).join("<br>")}</div>`;
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = `<div class="note" style="color:#FDA4AF">${esc(e.message)}</div>`; }
+}
+
+// ---------- dashboard
+function renderInventory(){
+  const st=S.state;
+  $("kChips").textContent = st.chips.length;
+  const rk = st.chips.reduce((s,c)=>s + c.rank*(128+c.rank), 0);
+  $("kParams").textContent = rk.toLocaleString("fr-FR");
+  $("kBase").textContent = (st.model.params/1000).toFixed(1)+" k";
+  $("invBody").innerHTML = st.chips.map(c=>`<tr>
+    <td><b>${esc(c.name)}</b><div class="mono" style="font-size:9px;color:var(--dim2)">${esc(c.corpus)} · ${esc(c.created||"")}</div></td>
+    <td class="mono">${c.rank}</td><td class="mono">${c.kb} Ko</td>
+    <td class="mono" style="color:var(--opt)">${c.loss_end ?? "—"}</td>
+    <td class="mono" style="font-size:9px;color:var(--dim2)">${(c.sha256||"").slice(0,10)}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="muted" style="padding:14px">aucune puce</td></tr>';
+}
+function renderLaunch(){
+  const l = S.state.launch;
+  $("launchCmd").textContent = l.available ? l.cmd : (l.hint||"—");
+  $("launchNote").textContent = l.available ? l.note : "Le garage sait aussi générer la commande réelle pour llama.cpp, avec --lora-init-without-apply puis POST /lora-adapters pour le scale à chaud.";
+  const apiDefs = [["GET","/api/state","lit le garage"],["POST","/api/mount","branche une puce"],
+    ["POST","/api/scale","règle le delta à chaud"],["POST","/api/generate","fait parler le moteur"],
+    ["POST","/api/bench","compare avant/après"],["POST","/api/train","entraîne un LoRA"],["GET","/api/inspect","lit un fichier octet par octet"]];
+  $("apiList").innerHTML = apiDefs.map(([m,p,d])=>`<div class="row" style="font-size:10.5px">
+    <span class="mono" style="color:${m==="GET"?"var(--opt)":"var(--amber)"}">${m}</span>
+    <span class="mono" style="flex:1;margin:0 8px;color:#E2E8F0">${p}</span>
+    <span style="color:var(--dim2);font-size:9.5px">${d}</span></div>`).join("");
+}
+
+document.querySelectorAll("#nav button").forEach(b=>b.addEventListener("click",()=>switchTab(b.dataset.tab)));
+refresh();
+setInterval(()=>{ if(!document.hidden) refresh(); }, 6000);
+</script>
+</body>
+</html>

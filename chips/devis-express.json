@@ -1,0 +1,15 @@
+{
+  "name": "Devis express",
+  "corpus": "devis",
+  "rank": 8,
+  "steps": 480,
+  "lr": 0.02,
+  "alpha": 1.0,
+  "created": "2026-12-03 19:38:17",
+  "loss_start": 8.466,
+  "loss_end": 0.0139,
+  "seconds": 5.9,
+  "color": "#FF5A1F",
+  "prompt": "Prestation :",
+  "sha256": "4d73a50ff4094149b5273f218e6ccfc0d560310dfd48a38d9a7a084082646b16"
+}
